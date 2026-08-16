@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar,
   ResponsiveContainer, RadialBarChart, RadialBar, PolarAngleAxis as RAngleAxis
@@ -1082,6 +1082,45 @@ function ReportPage({ result, onBack }) {
   const today = new Date().toLocaleDateString("fa-IR");
   const [modalOpen, setModalOpen] = useState(false);
 
+  // AI analysis of the qualitative (open-ended) answers, via DeepSeek
+  const [aiAnalysis, setAiAnalysis] = useState("");
+  const [aiStatus, setAiStatus] = useState("loading"); // loading | done | error
+
+  useEffect(() => {
+    let cancelled = false;
+    async function runAnalysis() {
+      setAiStatus("loading");
+      try {
+        const res = await fetch("/api/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            profile,
+            domainScores,
+            totalScore,
+            maturityLabel: maturity.label,
+            qualitative,
+          }),
+        });
+        const data = await res.json();
+        if (cancelled) return;
+        if (res.ok && data.analysis) {
+          setAiAnalysis(data.analysis);
+          setAiStatus("done");
+        } else {
+          setAiStatus("error");
+        }
+      } catch {
+        if (!cancelled) setAiStatus("error");
+      }
+    }
+    runAnalysis();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <div dir="rtl" style={{ background: COLORS.lightGray, minHeight: "100vh" }}>
       <style>{`
@@ -1183,6 +1222,29 @@ function ReportPage({ result, onBack }) {
                   </p>
                 </div>
               ))}
+            </div>
+          </section>
+
+          {/* 6b. AI Analysis of qualitative answers (DeepSeek) */}
+          <section className="print-section mb-10">
+            <SectionTitle n="۶.۱" title="تحلیل هوشمند پاسخ‌های تشریحی" />
+            <div className="mt-4 p-6" style={{ background: COLORS.lightGray, border: `1px solid ${COLORS.gold}55` }}>
+              {aiStatus === "loading" && (
+                <p className="text-sm flex items-center gap-2" style={{ color: COLORS.mist }}>
+                  <span className="w-3.5 h-3.5 border-2 border-t-transparent rounded-full animate-spin" style={{ borderColor: COLORS.gold, borderTopColor: "transparent" }} />
+                  در حال تحلیل پاسخ‌های تشریحی توسط هوش مصنوعی...
+                </p>
+              )}
+              {aiStatus === "error" && (
+                <p className="text-sm" style={{ color: "#B0413E" }}>
+                  تحلیل هوشمند در حال حاضر در دسترس نیست. گزارش بدون این بخش هم کامل است.
+                </p>
+              )}
+              {aiStatus === "done" && (
+                <p className="text-sm leading-8 whitespace-pre-line" style={{ color: COLORS.navy }}>
+                  {aiAnalysis}
+                </p>
+              )}
             </div>
           </section>
 
